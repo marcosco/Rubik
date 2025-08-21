@@ -41,6 +41,27 @@ body {
     gap: 10px;
 }
 
+#layer-controls {
+    display: flex;
+    gap: 5px;
+}
+
+.layer-btn {
+    padding: 5px 10px;
+    background: #2196F3;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-weight: bold;
+    transition: background 0.3s;
+    font-size: 14px;
+}
+
+.layer-btn:hover {
+    background: #0b7dda;
+}
+
 button {
     padding: 8px 15px;
     background: #4CAF50;

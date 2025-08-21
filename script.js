@@ -145,12 +145,73 @@ function setupEventListeners() {
     document.getElementById('scramble').addEventListener('click', scrambleCube);
     document.getElementById('pause').addEventListener('click', togglePause);
     
+    // Layer buttons
+    const layerButtons = document.querySelectorAll('.layer-btn');
+    layerButtons.forEach(button => {
+        button.addEventListener('click', function() {
+            const face = this.getAttribute('data-face');
+            // Default to clockwise rotation
+            rotateLayer(face, true);
+        });
+    });
+    
+    // Keyboard controls
+    document.addEventListener('keydown', handleKeyDown);
+    
     // Win screen
     document.getElementById('save-score').addEventListener('click', saveScore);
     document.getElementById('close-leaderboard').addEventListener('click', hideLeaderboard);
     
     // Resize
     window.addEventListener('resize', onWindowResize);
+}
+
+// Gestione della pressione di tasti
+function handleKeyDown(event) {
+    // Evita l'azione predefinita per i tasti di controllo
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(event.key)) {
+        event.preventDefault();
+    }
+    
+    // Mappa i tasti alle facce del cubo
+    switch(event.key.toLowerCase()) {
+        case 'f': // Front
+            rotateLayer('front', true);
+            break;
+        case 'b': // Back
+            rotateLayer('back', true);
+            break;
+        case 'l': // Left
+            rotateLayer('left', true);
+            break;
+        case 'r': // Right
+            rotateLayer('right', true);
+            break;
+        case 'u': // Top
+            rotateLayer('top', true);
+            break;
+        case 'd': // Bottom
+            rotateLayer('bottom', true);
+            break;
+        case 'shift+f': // Front counter-clockwise
+            rotateLayer('front', false);
+            break;
+        case 'shift+b': // Back counter-clockwise
+            rotateLayer('back', false);
+            break;
+        case 'shift+l': // Left counter-clockwise
+            rotateLayer('left', false);
+            break;
+        case 'shift+r': // Right counter-clockwise
+            rotateLayer('right', false);
+            break;
+        case 'shift+u': // Top counter-clockwise
+            rotateLayer('top', false);
+            break;
+        case 'shift+d': // Bottom counter-clockwise
+            rotateLayer('bottom', false);
+            break;
+    }
 }
 
 // Gestione del mouse down
@@ -269,60 +330,162 @@ function scrambleCube() {
 
 // Funzione per ruotare un layer del cubo
 function rotateLayer(face, clockwise) {
-    // Questa funzione ruota un layer intero del cubo
-    // Per semplicità, implementiamo una versione semplificata che ruota i cubetti
-    // In una versione completa, dovremmo gestire la logica di rotazione vera e propria
+    // Avvia il timer se non è già in esecuzione
+    if (!isTimerRunning) {
+        startTimer();
+    }
     
-    // Per ora, facciamo un'animazione visiva che mostra la rotazione
-    const layerRotation = new THREE.Euler(0, 0, 0);
+    // Imposta lo stato del cubo come non risolto
+    if (isSolved) {
+        isSolved = false;
+        document.getElementById('status').textContent = 'In gioco';
+    }
+    
+    // Trova tutti i cubetti che appartengono al layer da ruotare
+    const cubesToRotate = [];
+    const layerPosition = 1; // Il layer centrale (posizione 1) è quello che vogliamo ruotare
+    
+    // Identifica i cubetti che fanno parte del layer da ruotare
+    for (let i = 0; i < cubeGroup.children.length; i++) {
+        const cubelet = cubeGroup.children[i];
+        let include = false;
+        
+        switch(face) {
+            case 'front':
+                if (Math.abs(cubelet.position.z - layerPosition) < 0.1) {
+                    include = true;
+                }
+                break;
+            case 'back':
+                if (Math.abs(cubelet.position.z - (-layerPosition)) < 0.1) {
+                    include = true;
+                }
+                break;
+            case 'left':
+                if (Math.abs(cubelet.position.x - (-layerPosition)) < 0.1) {
+                    include = true;
+                }
+                break;
+            case 'right':
+                if (Math.abs(cubelet.position.x - layerPosition) < 0.1) {
+                    include = true;
+                }
+                break;
+            case 'top':
+                if (Math.abs(cubelet.position.y - layerPosition) < 0.1) {
+                    include = true;
+                }
+                break;
+            case 'bottom':
+                if (Math.abs(cubelet.position.y - (-layerPosition)) < 0.1) {
+                    include = true;
+                }
+                break;
+        }
+        
+        if (include) {
+            cubesToRotate.push({
+                cubelet: cubelet,
+                originalPosition: cubelet.position.clone(),
+                originalRotation: cubelet.rotation.clone()
+            });
+        }
+    }
+    
+    // Calcola l'asse di rotazione e l'angolo
+    let rotationAxis = new THREE.Vector3();
+    let rotationAngle = clockwise ? -Math.PI/2 : Math.PI/2;
     
     switch(face) {
         case 'front':
-            layerRotation.z = clockwise ? -Math.PI/2 : Math.PI/2;
+            rotationAxis.set(0, 0, 1); // Rotazione attorno all'asse Z
             break;
         case 'back':
-            layerRotation.z = clockwise ? Math.PI/2 : -Math.PI/2;
+            rotationAxis.set(0, 0, -1); // Rotazione attorno all'asse Z
             break;
         case 'left':
-            layerRotation.x = clockwise ? Math.PI/2 : -Math.PI/2;
+            rotationAxis.set(-1, 0, 0); // Rotazione attorno all'asse X
             break;
         case 'right':
-            layerRotation.x = clockwise ? -Math.PI/2 : Math.PI/2;
+            rotationAxis.set(1, 0, 0); // Rotazione attorno all'asse X
             break;
         case 'top':
-            layerRotation.y = clockwise ? -Math.PI/2 : Math.PI/2;
+            rotationAxis.set(0, 1, 0); // Rotazione attorno all'asse Y
             break;
         case 'bottom':
-            layerRotation.y = clockwise ? Math.PI/2 : -Math.PI/2;
+            rotationAxis.set(0, -1, 0); // Rotazione attorno all'asse Y
             break;
     }
     
-    // Simula l'animazione di rotazione
-    const originalRotation = cubeGroup.rotation.clone();
-    
     // Anima la rotazione
-    let progress = 0;
-    const duration = 200; // ms
     const startTime = Date.now();
+    const duration = 200; // ms
     
     function animateRotation() {
         const elapsed = Date.now() - startTime;
-        progress = Math.min(elapsed / duration, 1);
+        const progress = Math.min(elapsed / duration, 1);
         
-        // Interpolazione lineare
-        cubeGroup.rotation.x = originalRotation.x + layerRotation.x * progress;
-        cubeGroup.rotation.y = originalRotation.y + layerRotation.y * progress;
-        cubeGroup.rotation.z = originalRotation.z + layerRotation.z * progress;
+        // Interpolazione lineare per la posizione e la rotazione
+        for (let i = 0; i < cubesToRotate.length; i++) {
+            const cubeInfo = cubesToRotate[i];
+            const cubelet = cubeInfo.cubelet;
+            
+            // Interpola la posizione
+            cubelet.position.lerpVectors(
+                cubeInfo.originalPosition,
+                cubeInfo.originalPosition.clone().applyAxisAngle(rotationAxis, rotationAngle * progress),
+                progress
+            );
+            
+            // Interpola la rotazione
+            cubelet.rotation.set(0, 0, 0);
+            cubelet.rotation.applyAxisAngle(rotationAxis, rotationAngle * progress);
+        }
         
         if (progress < 1) {
             requestAnimationFrame(animateRotation);
         } else {
-            // Ripristina la rotazione originale
-            cubeGroup.rotation.copy(originalRotation);
+            // Assicurati che i cubetti siano nella posizione corretta dopo la rotazione
+            for (let i = 0; i < cubesToRotate.length; i++) {
+                const cubeInfo = cubesToRotate[i];
+                const cubelet = cubeInfo.cubelet;
+                
+                // Applica la rotazione finale
+                cubelet.position.applyAxisAngle(rotationAxis, rotationAngle);
+                cubelet.rotation.applyAxisAngle(rotationAxis, rotationAngle);
+                
+                // Aggiusta la posizione per assicurare che sia esattamente nel posto giusto
+                adjustCubeletPosition(cubelet, face);
+            }
         }
     }
     
     animateRotation();
+}
+
+// Funzione per aggiustare la posizione di un cubetto dopo la rotazione
+function adjustCubeletPosition(cubelet, face) {
+    // Questa funzione assicura che i cubetti siano posizionati correttamente dopo la rotazione
+    const gridSize = 2; // La distanza tra i centri dei cubetti è 2 (3 cubetti, quindi 2 unità di distanza)
+    
+    // Arrotonda le coordinate per assicurare che siano esattamente su una griglia
+    switch(face) {
+        case 'front':
+        case 'back':
+            cubelet.position.x = Math.round(cubelet.position.x);
+            cubelet.position.y = Math.round(cubelet.position.y);
+            break;
+        case 'left':
+        case 'right':
+            cubelet.position.y = Math.round(cubelet.position.y);
+            cubelet.position.z = Math.round(cubelet.position.z);
+            break;
+        case 'top':
+        case 'bottom':
+            cubelet.position.x = Math.round(cubelet.position.x);
+            cubelet.position.z = Math.round(cubelet.position.z);
+            break;
+    }
 }
 
 // Funzione per avviare il timer
